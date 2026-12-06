@@ -1,7 +1,7 @@
 <!--
 Repository: https://github.com/opnsense/plugins/issues/new/choose  →  Feature request
 Title: net/liverulenav: new plugin, resolve firewall live log entries to their rules
-Replace FORUM_LINK and CORE_ISSUE. Remove this comment block before submitting.
+Replace https://forum.opnsense.org/index.php?topic=53515.0 and CORE_ISSUE. Remove this comment block before submitting.
 -->
 **Important notices**
 Before you add a new report, we ask you kindly to acknowledge the following:
@@ -54,7 +54,7 @@ it in stages:
 I intend to maintain it (`PLUGIN_MAINTAINER=development@die-braunys.de`). Unit tests with
 fixtures from real rulesets and a `configctl liverulenav selftest` are in the repository above.
 
-Forum thread: FORUM_LINK
+Forum thread: https://forum.opnsense.org/index.php?topic=53515.0
 
 AI disclosure: the code was written with the help of Claude Code (model Claude Opus 5.5,
 Anthropic). I specified the behaviour, reviewed the changes and tested them on my own OPNsense 26.7

@@ -1,7 +1,7 @@
 <!--
 Repository: https://github.com/opnsense/core/issues/new/choose  →  Feature request
 Title: Firewall: Log Files: Live View - extension point for the details dialog
-Replace FORUM_LINK. Remove this comment block before submitting.
+Replace https://forum.opnsense.org/index.php?topic=53515.0. Remove this comment block before submitting.
 -->
 **Important notices**
 
@@ -48,6 +48,6 @@ request follows with this issue.
 
 **Additional context**
 
-Forum thread: FORUM_LINK
+Forum thread: https://forum.opnsense.org/index.php?topic=53515.0
 
 Happy to adapt naming, the directory or the event arguments to whatever fits OPNsense best.
