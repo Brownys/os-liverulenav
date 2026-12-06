@@ -8,7 +8,6 @@ state, a direct jump to it and a logging toggle. It works for firewall rules, so
 and one-to-one NAT, automatically generated rules and UPnP port mappings.
 
 ![Associated Rule section in the live log details dialog](docs/images/dialog-firewall-rule.png)
-<!-- screenshot: details dialog of a firewall rule with the Associated Rule section -->
 
 ## The problem
 
@@ -36,10 +35,8 @@ The live log tells *that* a rule matched, not always *which* configured rule it 
 | **Honest about doubt** | Ambiguous or unverifiable matches are flagged (e.g. *Not unique*, *Log entry is older than the last ruleset reload*), list possible candidates and never allow a change. |
 
 ![NAT entry resolved to its source NAT rule](docs/images/dialog-nat-rule.png)
-<!-- screenshot: details dialog of a "nat rule" entry resolved to e.g. a source NAT rule -->
 
 ![Confirmation before logging is disabled](docs/images/confirm-logging.png)
-<!-- screenshot: confirmation dialog of Disable Logging -->
 
 ## How NAT entries are resolved
 
