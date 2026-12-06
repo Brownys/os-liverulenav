@@ -5,7 +5,7 @@ Remove this comment block and replace PLUGIN_ISSUE / CORE_PR first.
 Title: net/liverulenav: new plugin, resolve firewall live log entries to their rules
 -->
 
-Closes #PLUGIN_ISSUE
+Closes: #PLUGIN_ISSUE
 
 ### What
 

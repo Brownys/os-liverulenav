@@ -140,16 +140,17 @@ git push -u origin net/liverulenav
 ## Schritt 4: Issues, Forum, Pull Requests
 
 Die Texte liegen auf Englisch in `upstream/texts/`, jeweils mit Ziel und Titel im Kommentar oben.
-Platzhalter (`LINK`, `CORE_ISSUE`, `PLUGIN_ISSUE`, `CORE_PR`) vor dem Absenden ersetzen.
+Platzhalter (`FORUM_LINK`, `CORE_ISSUE`, `PLUGIN_ISSUE`, `CORE_PR`) vor dem Absenden ersetzen.
 
 1. **Forum-Post** (`1-forum-post.md`) unter *Development* auf forum.opnsense.org. Link merken.
-2. **Issue Core** (`2-issue-core.md`): `LINK` durch den Forum-Link ersetzen. Nummer merken.
-3. **Issue Plugins** (`3-issue-plugins.md`): `CORE_ISSUE` ersetzen. Nummer merken.
-4. Rückmeldungen abwarten (einige Tage). Wünsche der Entwickler einarbeiten, ich helfe dabei.
-5. **PR Core** (`4-pr-core.md`), erst wenn das Core-Team zugestimmt hat. Vorher den Branch
-   auf `upstream/master` rebasen (siehe oben).
-6. **PR Plugins** (`5-pr-plugins.md`), erst wenn der Core-PR gemerged ist; ggf. in Etappen,
-   falls im Issue so gewünscht.
+2. **Issue Core** (`2-issue-core.md`): `FORUM_LINK` ersetzen. Nummer merken.
+3. **PR Core** (`4-pr-core.md`) direkt danach: Laut CONTRIBUTING von `opnsense/core` haben
+   Feature-Wünsche ohne begleitenden PR kaum Chancen. Vorher den Branch auf `upstream/master`
+   rebasen (siehe oben).
+4. **Issue Plugins** (`3-issue-plugins.md`): `FORUM_LINK` und `CORE_ISSUE` ersetzen. Nummer merken.
+5. Rückmeldungen abwarten (einige Tage bis Wochen). Wünsche einarbeiten, ich helfe dabei.
+6. **PR Plugins** (`5-pr-plugins.md`), erst wenn der Core-PR gemerged ist und das Issue
+   besprochen wurde; ggf. in Etappen.
 
 Issues und PRs lassen sich auch mit `gh issue create --repo opnsense/core --title "..." --body-file ...`
 anlegen; der Kommentarblock oben in den Dateien muss vorher entfernt werden.

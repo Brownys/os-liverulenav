@@ -1,11 +1,11 @@
 <!--
-Open with (from the opnsense-core clone, after the issue exists and the core team agreed):
+Open with (from the opnsense-core clone, right after the core issue exists):
   gh pr create --repo opnsense/core --base master --head Brownys:live-log-extension-point --title "..." --body-file ..\opnsense\upstream\texts\4-pr-core.md
 Remove this comment block and replace CORE_ISSUE first.
 Title: Firewall: Log Files: Live View - add an extension point to the details dialog
 -->
 
-Closes #CORE_ISSUE
+Closes: #CORE_ISSUE
 
 ### What
 
