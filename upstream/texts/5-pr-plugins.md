@@ -1,11 +1,11 @@
 <!--
 Open with (from the opnsense-plugins clone, only after the core PR is merged and the issue agreed):
   gh pr create --repo opnsense/plugins --base master --head Brownys:net/liverulenav --title "..." --body-file ..\opnsense\upstream\texts\5-pr-plugins.md
-Remove this comment block and replace PLUGIN_ISSUE / CORE_PR first.
+Remove this comment block and replace 6004 / 11416 first.
 Title: net/liverulenav: new plugin, resolve firewall live log entries to their rules
 -->
 
-Closes: #PLUGIN_ISSUE
+Closes: #6004
 
 ### What
 
@@ -14,7 +14,7 @@ dialog of *Firewall → Log Files → Live View* with the configured rule behind
 settings, *Open Rule* / *Open Rule List* and a logging toggle. Covers filter rules,
 source/destination/one-to-one NAT, NPTv6, automatic rules and UPnP mappings.
 
-Requires the live log extension point from opnsense/core#CORE_PR (event `firewall_log_details`).
+Requires the live log extension point from opnsense/core#11416 (event `firewall_log_details`).
 
 ### How it works
 

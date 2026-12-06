@@ -1,11 +1,11 @@
 <!--
 Open with (from the opnsense-core clone, right after the core issue exists):
   gh pr create --repo opnsense/core --base master --head Brownys:live-log-extension-point --title "..." --body-file ..\opnsense\upstream\texts\4-pr-core.md
-Remove this comment block and replace CORE_ISSUE first.
+Remove this comment block and replace 11415 first.
 Title: Firewall: Log Files: Live View - add an extension point to the details dialog
 -->
 
-Closes: #CORE_ISSUE
+Closes: #11415
 
 ### What
 
@@ -21,7 +21,7 @@ A minimal extension point for the details dialog of *Firewall → Log Files → 
 
 Lets plugins add information about a log entry without patching `fw_log.volt`. First user:
 [os-liverulenav](https://github.com/Brownys/os-liverulenav), which resolves an entry to its
-configured rule, including NAT entries (opnsense/plugins#PLUGIN_ISSUE).
+configured rule, including NAT entries (opnsense/plugins#6004).
 
 ### Impact
 

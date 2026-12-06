@@ -1,7 +1,7 @@
 <!--
 Repository: https://github.com/opnsense/plugins/issues/new/choose  →  Feature request
 Title: net/liverulenav: new plugin, resolve firewall live log entries to their rules
-Replace https://forum.opnsense.org/index.php?topic=53515.0 and CORE_ISSUE. Remove this comment block before submitting.
+Replace https://forum.opnsense.org/index.php?topic=53515.0 and 11415. Remove this comment block before submitting.
 -->
 **Important notices**
 Before you add a new report, we ask you kindly to acknowledge the following:
@@ -35,7 +35,7 @@ It integrates no external service; it is a GUI/API extension of the firewall log
 with README, screenshots and tests: https://github.com/Brownys/os-liverulenav
 Prepared branch: https://github.com/Brownys/plugins/compare/master...net/liverulenav
 
-It needs a small extension point in the live log details dialog, proposed in opnsense/core#CORE_ISSUE.
+It needs a small extension point in the live log details dialog, proposed in opnsense/core#11415.
 
 **Describe alternatives you've considered**
 - Asking for this in core instead of a plugin: the NAT resolution (about 1,600 lines) seemed too
