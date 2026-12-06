@@ -1,215 +1,221 @@
-# os-liverulenav – OPNsense Live Rule Navigator
+# Live Rule Navigator for OPNsense
 
-Erweitert **Firewall → Log Files → Live View → Detailed rule info** um den Bereich
-**Associated Rule**: die verantwortliche Konfigurationsregel, ihr Status und ein Absprung
-zur Regel. Dies gilt auch für NAT-Einträge, die im Log keine Rule ID tragen.
+**Jump from a firewall live log entry to the rule that produced it, including NAT rules.**
 
-Stand: **1.0**. Die Abschlussprüfung gegen alle Akzeptanzkriterien steht in
-[docs/ABNAHME.md](docs/ABNAHME.md), dort auch die noch offenen Tests auf dem System.
+Live Rule Navigator adds an *Associated Rule* section to the details dialog of
+**Firewall → Log Files → Live View**: the configured rule behind a log entry, its settings and
+state, a direct jump to it and a logging toggle. It works for firewall rules, source, destination
+and one-to-one NAT, automatically generated rules and UPnP port mappings.
 
-Das Logging lässt sich nur bei eindeutiger Zuordnung umschalten (FR-04): nach Bestätigung,
-mit erneuter serverseitiger Prüfung (`POST /api/liverulenav/resolve/set_log`), Audit-Eintrag
-und Konfigurationsrevision. Danach zeigt der Dialog „gespeichert, nicht angewendet“ mit einer
-Apply-Schaltfläche, die den Apply-Endpunkt der jeweiligen Regelseite nutzt.
+![Associated Rule section in the live log details dialog](docs/images/dialog-firewall-rule.png)
+<!-- screenshot: details dialog of a firewall rule with the Associated Rule section -->
 
-## Funktionsweise
+## The problem
 
-| Logeintrag | Weg zur Regel |
+The live log tells *that* a rule matched, not always *which* configured rule it was.
+
+- Firewall rules carry a rule id, which already links to the rule.
+- **NAT entries carry no rule id at all.** The dialog shows the internal pf rule number and the
+  generic label `nat rule`. Finding the responsible source NAT or port forward means comparing
+  addresses, ports, interfaces and aliases by hand against the NAT pages.
+- pf rule numbers change with every ruleset reload, so an older log entry may point to a rule that
+  has since moved.
+- Turning logging of a noisy rule off means: find the rule, edit, save, apply.
+
+## What it does
+
+| | |
 |---|---|
-| `pass` / `block` mit UUID als `rid` | Filter-Modell → Details; Absprung über den Core-Mechanismus `rule_lookup` |
-| `pass` / `block` mit UUID, die nicht im Filter-Modell steht | Legacy-Regel aus `filter list non_mvc_rules`, nur lesend |
-| `pass` / `block` mit Hash als `rid` | `filter list non_mvc_rules`, als automatisch generiert gekennzeichnet, Absprung zur erzeugenden Seite (`ref`) |
-| `nat` / `rdr` / `binat` (ohne `rid`) | siehe unten |
-| Eintrag mit `anchorname` und ohne `rid` (z. B. miniupnpd) | PF-Regel aus dem Anchor (`pfctl -a`), als dynamisch gekennzeichnet |
+| **Identify the rule** | Firewall rules (interface, floating, legacy) by their rule id. Source NAT, destination NAT (port forwards), one-to-one NAT and NPTv6 entries without rule id are resolved through the active pf ruleset, see [How NAT entries are resolved](#how-nat-entries-are-resolved). |
+| **Show it** | Description, rule type, UUID, pf rule number, interface, protocol, source and destination with aliases, translation target, logging and enabled state, and how certain the match is. |
+| **Jump to it** | *Open Rule* opens the rule page filtered to exactly this rule, *Open Rule List* the page itself, both in a new tab, so filters and buffered entries of the live view stay as they are. |
+| **Toggle logging** | *Enable / Disable Logging* with a confirmation, for unambiguously identified rules only. The change is saved like an edit in the rule dialog (configuration history, audit field) and applied with the page's own *Apply*; saved and applied state are shown separately. |
+| **Automatic rules** | Automatic outbound NAT, anti-lockout, NAT reflection and rules created by plugins are marked as generated, stay read-only and link to the setting that creates them (*Open Configuration*). |
+| **UPnP** | Port mappings of the UPnP plugin (anchor `miniupnpd`) show internal client with host name, internal and external port, protocol, description and lease expiry, with links to *Active Maps* and the UPnP settings. |
+| **Older entries** | The rule number → rule mapping is recorded on every ruleset reload, so an entry written before a reload is resolved against the ruleset that was active at its time. |
+| **Honest about doubt** | Ambiguous or unverifiable matches are flagged (e.g. *Not unique*, *Log entry is older than the last ruleset reload*), list possible candidates and never allow a change. |
 
-**Automatische Regeln** (FR-06) bleiben nur lesend und verweisen auf die Stelle, an der sie
-entstehen („Open Configuration“):
+![NAT entry resolved to its source NAT rule](docs/images/dialog-nat-rule.png)
+<!-- screenshot: details dialog of a "nat rule" entry resolved to e.g. a source NAT rule -->
 
-| Herkunft | Absprung |
-|---|---|
-| Automatische Outbound-NAT-Regel | `/ui/firewall/source_nat` (Outbound-NAT-Modus) |
-| Anti-Lockout | `/system_advanced_firewall.php` |
-| Von einem Plugin erzeugt (z. B. Captive Portal) | die im Regelobjekt hinterlegte Seite (`#ref`), nur lokale Pfade |
-| NAT-Reflection einer Port-Forward-/1:1-Regel | die erzeugende Regel selbst, mit Hinweis |
+![Confirmation before logging is disabled](docs/images/confirm-logging.png)
+<!-- screenshot: confirmation dialog of Disable Logging -->
 
-Alle Absprünge werden gegen die ACL des Benutzers geprüft.
+## How NAT entries are resolved
 
-**UPnP / PCP** (FR-07, Plugin os-upnp): Regeln im Anchor `miniupnpd` werden aus
-`pfctl -a miniupnpd` gelesen und mit den Leases (`/var/run/miniupnpd.leases`) verknüpft.
-Angezeigt werden interner Client (mit Hostname per Reverse-Lookup), interner und externer
-Port, Protokoll, Beschreibung und Ablauf („Permanent“ bei Lease-Dauer 0). Die Absprünge
-führen zu „Active Maps“ (`/status_upnp.php`) und zu den Einstellungen (`/services_upnp.php`).
-Damit UPnP-Pakete überhaupt im Live-Log erscheinen, muss in den UPnP-Einstellungen das
-Paket-Logging aktiv sein.
+pf's classic translation rules (`nat`, `rdr`, `binat`) can carry neither a `label` nor a rule
+identifier, so a log entry only says "translation rule number *n* matched". Live Rule Navigator
+turns that number into a configuration item in four checked steps:
 
-**NAT-Zuordnung** (`scripts/liverulenav/resolve.py`, `lib/pfnat.py`):
+1. **Active rule.** pf numbers each translation kind separately; `pfctl -vv -s nat` gives the
+   active rule `@n` of the logged kind.
+2. **Packet check.** That rule must be able to match the logged packet: interface, address family,
+   protocol, addresses (tables are tested with `pfctl -t … -T test`) and ports.
+3. **Generated ruleset.** The translation lines of `/tmp/rules.debug` are expanded like pfctl does
+   (macros, lists, address families) and aligned with the active rules. Every pair is compared
+   structurally; a count or pair mismatch marks the result as inconsistent instead of guessing.
+4. **Configuration item.** The rule text every configured item generates is rendered with
+   OPNsense's own rule generators and compared verbatim with the line from step 3, so rules with
+   identical descriptions are still told apart. Identical lines are attributed by order.
 
-1. pf nummeriert `nat`-, `rdr`- und `binat`-Regeln jeweils getrennt ab 0. Aus
-   `pfctl -vv -s nat` wird die aktive Regel `@rulenr` der passenden Art gelesen.
-2. Diese Regel wird gegen das geloggte Paket geprüft: Interface, IP-Version, Protokoll,
-   Adressen (Tabellen über `pfctl -T test`) und Ports.
-3. Die NAT-Zeilen in `/tmp/rules.debug` werden mit Makro- und Listen-Expansion
-   (wie pfctl) auf die pf-Nummern abgebildet. Jedes Paar aus pf-Regel und Zeile wird zusätzlich
-   strukturell geprüft: Art, Interface, Adressfamilie, Protokoll, Übersetzungsziel und Anchor.
-   Passt die Gesamtzahl nicht oder weicht ein Paar ab, wird die Zuordnung als inkonsistent
-   markiert. Diagnose für alle Regeln: `configctl liverulenav verify nat`.
-4. `nat_rule_map.php` erzeugt mit **den Regelgeneratoren von OPNsense selbst**
-   (`SNatRule`, `ForwardRule`, `DNatRule`, `NptRule`) den Text jeder konfigurierten Regel,
-   jeweils mit Modell und UUID. Die Zuordnung erfolgt über exakten Textvergleich, nicht nur
-   über die Beschreibung (siehe Anforderung 6.3). Identische Zeilen werden in der
-   Reihenfolge ihres Auftretens zugeordnet. NAT-Reflection-Zeilen werden der erzeugenden
-   Port-Forward- bzw. 1:1-Regel zugeordnet und als „abgeleitet“ markiert.
+A ruleset snapshot (number → item) is stored after every successful reload (content-addressed,
+14 days, at most 200 reloads). Entries close to a reload, or from a period without snapshot, are
+flagged instead of being attributed to a ruleset they may not belong to.
 
-**Historische Logeinträge** (0.5, Anforderung 6.5): Nach jedem erfolgreichen Laden des
-Regelsatzes speichert das Plugin die Zuordnung „pf-Nummer → Regel“ als Schnappschuss unter
-`/var/db/liverulenav/snapshots`. Identische Regelsätze teilen sich eine Datei, aufbewahrt
-werden 14 Tage bzw. höchstens 200 Ladevorgänge. Ein älterer Logeintrag wird gegen den
-Regelsatz aufgelöst, der zu seinem Zeitpunkt aktiv war (Kennzeichnung `historical`).
-Unsicher bleiben und als `log_predates_reload` gesperrt werden:
+## Requirements
 
-- Einträge innerhalb von 5 s um einen Reload.
-- Einträge aus Zeiträumen ohne Schnappschuss, z. B. vor der Installation des Plugins.
-- Ladevorgänge, deren Schnappschuss ausgefallen ist. Dafür schreibt der Hook bei jedem
-  Laden synchron eine Markierung.
+- OPNsense 26.7 or later.
+- The live log extension point of OPNsense core: the details dialog triggers the event
+  `firewall_log_details` and the page loads scripts from `/ui/js/diagnostics/fw_log/`
+  (proposed to [opnsense/core](https://github.com/opnsense/core), patch in
+  [upstream/core/](upstream/core/)). On versions without it, the developer installer adds a
+  one-line include to the live log template instead (see [Compatibility mode](#compatibility-mode)).
+- Optional: the UPnP plugin (`os-upnp`) with *Log packets* enabled for UPnP details.
 
-Auslöser ist der Plugin-Hook `rules_source_nat` (`src/etc/inc/plugins.inc.d/liverulenav.inc`).
-Ihn ruft `filter_configure_sync()` nur nach erfolgreichem `pfctl -f` auf. Einen eigenen Hook
-„Regelsatz geladen“ bietet der Core nicht. Der Schnappschuss läuft im Hintergrund über
-configd und verzögert den Reload nicht. Fehlt der Schnappschuss des aktuellen Regelsatzes,
-erzeugt ihn die erste Abfrage, aber nur, wenn er nachweislich zum aktiven pf-Regelsatz passt.
+## Installation
 
-**Kennzeichnungen** (FR-05, 6.5):
+### As a plugin
 
-- `historical`: Aufgelöst gegen den Regelsatz zum Zeitpunkt des Logeintrags.
-- `log_predates_reload`: Der Logeintrag ist älter als der letzte Reload, und für seinen Zeitraum gibt es keinen sicheren Schnappschuss.
-- `config_changed_since_reload`: Die aktuelle Konfiguration erzeugt für genau diese Regel eine andere Zeile als die geladene (z. B. Logging umgeschaltet, nicht angewendet). Andere gespeicherte Änderungen lösen sie nicht aus.
-- `last_load_failed`: Der letzte Ladevorgang ist fehlgeschlagen, der aktive Regelsatz kann abweichen.
-- `alignment_inconsistent`: Erzeugter und aktiver Regelsatz passen nicht zusammen.
-- `packet_mismatch`: Die Regel kann das geloggte Paket nicht getroffen haben.
-- `rule_removed`: Die Regel existiert nicht mehr.
-- `auto_generated`, `dynamic`: automatisch erzeugte bzw. dynamische Regel (z. B. UPnP).
-- `no_privilege`: Der Benutzer darf die Regelseite nicht sehen.
+Once accepted upstream: **System → Firmware → Plugins**, install `os-liverulenav`.
 
-Die API liefert zusätzlich `writable`. Das ist nur `true` bei eindeutiger, validierter und
-aktueller Zuordnung einer bearbeitbaren Regel. Spätere schreibende Aktionen sind daran
-gebunden (FR-08, AC-09, AC-12).
+### On a test firewall (from this repository)
 
-**Absprung** (FR-03): `/ui/firewall/{filter|source_nat|d_nat|one_to_one|npt}#search=<uuid>`
-filtert die Regelliste auf genau diese Regel. Die Grid-Suche umfasst die UUID. Direkt in den
-Bearbeitungsdialog (`#edit=`) zu springen unterstützt `nat_rule.volt` in 26.7 nicht, das
-wäre eine Core-Änderung. Links öffnen in einem neuen Tab, die Live-Ansicht bleibt mit Filtern
-und Puffer erhalten (FR-09).
+Copy the repository to the firewall and run the installer as root:
 
-## Aufbau (Konventionen gemäß docs.opnsense.org/development)
-
-```
-Makefile, pkg-descr, +POST_INSTALL.post, +PRE_DEINSTALL.pre    Plugin-Paket (opnsense/plugins)
-src/opnsense/mvc/app/controllers/OPNsense/LiveRuleNav/Api/ResolveController.php
-                                                  GET /api/liverulenav/resolve/lookup
-src/opnsense/mvc/app/models/OPNsense/LiveRuleNav/ACL/ACL.xml    eigenes Privileg
-src/opnsense/mvc/app/views/OPNsense/LiveRuleNav/fw_log_extension.volt
-                                                  übersetzte Texte (lang._) + Script
-src/opnsense/www/js/liverulenav.js                 Dialog-Erweiterung
-src/opnsense/service/conf/actions.d/actions_liverulenav.conf    configd: resolve nat, map nat, verify nat, snapshot, selftest
-src/etc/inc/plugins.inc.d/liverulenav.inc         Snapshot-Hook, Hook-Prüfung beim Booten
-src/share/pkg/triggers/liverulenav.ucl            Hook nach Core-Update wiederherstellen
-src/share/locale/<sprache>/LC_MESSAGES/liverulenav.mo   übersetzte Texte (aus lang/*.po)
-lang/                                             Übersetzungsquellen und Compiler
-docs/ABNAHME.md                                   Abschlussprüfung
-src/opnsense/scripts/liverulenav/                  Resolver (Python), Konfig-Abbildung (PHP), Patch
-tests/                                            Offline-Tests mit Fixtures
-```
-
-Die Erweiterung ist nicht-invasiv. Am Core ändert sich genau **eine Zeile** am Ende von
-`fw_log.volt`:
-`{{ partial('OPNsense/LiveRuleNav/fw_log_extension') }}{# liverulenav #}`.
-`patch_fwlog.sh` setzt diese Zeile mit Kompatibilitätsprüfung, Sicherung (die letzten 5
-unter `/var/db/liverulenav`) und Nachkontrolle und entfernt sie beim Deinstallieren wieder
-(NFR-04).
-
-## Updates und Kompatibilität (0.9)
-
-Ein OPNsense-Update ersetzt `fw_log.volt` und damit die Hook-Zeile. Sie wird automatisch
-wieder gesetzt (NFR-05):
-
-1. **pkg-Trigger** `/usr/local/share/pkg/triggers/liverulenav.ucl` (Lua, pkg akzeptiert keine
-   Shell-Trigger): pkg führt ihn am Ende jeder
-   Paketaktion aus, die Dateien in `views/OPNsense/Diagnostics` installiert, also beim
-   Core-Update. Er ruft `patch_fwlog.sh ensure`.
-2. **Beim Booten** (`liverulenav_configure`, Stufe `bootup`) derselbe Aufruf als Rückfallebene.
-
-`ensure` ist idempotent und schreibt sein Ergebnis ins Syslog (Tag `liverulenav`).
-
-Ob die Zeile gesetzt wird, entscheidet das **Layout des Live-Log-Dialogs**, auf das die
-Erweiterung angewiesen ist (`act_info_fld_*`-Zellen, `BootstrapDialog`). Fehlt es, bleibt
-`fw_log.volt` unverändert. Eine noch nicht getestete OPNsense-Version mit passendem Layout wird
-mit Warnung akzeptiert, damit die Erweiterung Updates übersteht. `LRN_STRICT=1` lehnt
-ungetestete Versionen stattdessen ab. Der Resolver prüft sich bei jeder Abfrage ohnehin selbst
-(Paarprüfung), ein geändertes Regelformat führt zu `alignment_inconsistent` statt zu falschen
-Zuordnungen.
-
-**Selbsttest**: `configctl liverulenav selftest` (auch `dev-install.sh status`) prüft
-OPNsense-Version, Dialog-Layout, Hook-Zeile, Snapshot-Hook, Update-Trigger, pf-Zugriff, den
-erzeugten Regelsatz, die Konfigurationsabbildung, die Ausrichtung aller NAT-Regeln und den
-Schnappschuss des aktiven Regelsatzes.
-
-## Übersetzungen
-
-Die Texte stehen auf Englisch im Code: im Controller als `ResolveController::STRINGS` bzw.
-`$this->t()`. Das JS lädt sie übersetzt über `GET /api/liverulenav/resolve/strings`. Übersetzt
-wird mit dem eigenen gettext-Katalog `liverulenav` (`/usr/local/share/locale/<sprache>/LC_MESSAGES/liverulenav.mo`),
-sonst mit dem Core-Katalog. Neue Texte des Plugins sind damit sofort übersetzt, ohne auf
-`opnsense/lang` zu warten. Es gilt die Sprache, die unter System → Einstellungen → Allgemein
-eingestellt ist.
-
-```
-python lang/compile.py           .po -> .mo (ohne gettext-Werkzeuge)
-python lang/compile.py --check   fehlende, überzählige oder unübersetzte Texte melden
-```
-
-Weitere Sprache: `lang/de_DE.po` nach `lang/<sprache>.po` kopieren (z. B. `fr_FR`), die
-`msgstr`-Zeilen übersetzen und `compile.py` ausführen. Der Test `tests/test_lang.py` prüft die
-Vollständigkeit aller Kataloge. Nach einer Änderung an einer vorhandenen `.mo`-Datei muss die
-Weboberfläche neu gestartet werden (`configctl webgui restart`), weil PHP geladene Kataloge
-zwischenspeichert.
-
-## Tests
-
-```
-python -m unittest discover -s tests -v
-```
-
-Der Store-Test braucht POSIX-Dateisperren und läuft nur unter Unix, z. B. direkt auf der
-Firewall: `cd /root/liverulenav && python3 -B -m unittest discover -s tests`.
-
-Die Fixtures bilden das PS5-Beispiel aus Abschnitt 6.4 nach, außerdem Listen-Expansion,
-doppelte identische Regeln, NAT Reflection und veraltete Regelnummern.
-
-## Auf einer Test-Firewall installieren
-
-```
+```sh
 scp -r . root@firewall:/root/liverulenav
-ssh root@firewall sh /root/liverulenav/install/dev-install.sh install
-# prüfen
-configctl liverulenav resolve nat nat 4 -1 - pppoe0 4 udp 172.16.10.60 198.51.100.20 52929 22222 -
-# entfernen
-ssh root@firewall sh /root/liverulenav/install/dev-install.sh uninstall
+ssh root@firewall
+sh /root/liverulenav/install/dev-install.sh install
 ```
 
-Als Paket: Verzeichnis nach `opnsense/plugins` unter `misc/liverulenav` legen,
-dann `make package`.
+The installer checks the system, copies the files (recording them for a clean uninstall), restarts
+configd and finishes with a selftest:
 
-## Offene Punkte
+```
+  [  ok  ] opnsense_version     26.7.10p2 (tested: 26.7)
+  [  ok  ] live_log_hook        compatibility include applied
+  [  ok  ] alignment            binat 0/0, nat 32/32, rdr 58/58
+  [  ok  ] snapshots            9 periods stored, current ruleset recorded
+  ...
+liverulenav: selftest ok
+```
 
-- Vorschlag an OPNsense: Die klassische NAT-Syntax (`nat`/`rdr`/`binat`) akzeptiert auf
-  26.7 weder `label` noch `ridentifier`, getestet mit `pfctl -nvf -`. `match … nat-to … label`
-  wird dagegen akzeptiert. Erzeugt OPNsense NAT künftig in dieser Form, bekommen auch
-  NAT-Logeinträge eine UUID als `rid`, und die Zuordnung über den Regelsatz entfällt.
+To remove everything again, including snapshots and backups:
 
-- Auf einer echten 26.7-Installation verifizieren: pflog-Nummerierung bei `nat`/`rdr`
-  und die Ausgabe von `pfctl -vv -s nat`.
-- Ausnahmen der Listen-Expansion von pfctl, z. B. gemischte Adressfamilien ohne `inet`/`inet6`.
-  Eine falsche Zählung wird als `alignment_inconsistent` erkannt, nicht stillschweigend übernommen.
-- Auf dem System prüfen: UPnP-Anzeige mit einem geloggten `rdr`-Eintrag aus dem Anchor
-  `miniupnpd`.
-- Offene Tests der Abschlussprüfung, siehe [docs/ABNAHME.md](docs/ABNAHME.md).
+```sh
+sh /root/liverulenav/install/dev-install.sh uninstall
+```
+
+Remove the old copy before copying a new version (`rm -rf /root/liverulenav`), `scp -r` does not
+delete files.
+
+## Usage
+
+1. Open **Firewall → Log Files → Live View** and click the info icon of an entry.
+2. The *Associated Rule* section below the log fields shows the rule and how it was identified.
+3. Use *Open Rule*, *Open Rule List*, *Open Configuration* (generated rules) or the logging button.
+   After changing logging, *Apply* activates the change.
+4. The refresh button resolves the entry again, e.g. after a configuration change.
+
+## Testing
+
+Unit tests (run anywhere with Python 3; the snapshot store tests need POSIX file locking and run
+on the firewall):
+
+```sh
+python3 -B -m unittest discover -s tests -v
+```
+
+On the firewall:
+
+```sh
+configctl liverulenav selftest
+configctl liverulenav verify nat
+configctl liverulenav resolve nat nat 4 -1 - pppoe0 4 udp 172.16.10.60 198.51.100.20 52929 22222 -
+```
+
+`verify nat` aligns and pair-checks all translation rules of the active ruleset; `resolve nat`
+takes action, rule number, subrule number, anchor, interface, IP version, protocol, source,
+destination, ports and timestamp (`-` for empty values) as shown in the log entry.
+
+Manual test checklist:
+
+- [ ] Firewall rule with rule id: matched, *Open Rule* opens the rule.
+- [ ] Source NAT entry (`nat rule`): matched to the right rule, *Open Rule* filters the list to it.
+- [ ] Port forward entry: matched to the destination NAT rule.
+- [ ] Logging toggle: confirmation, "saved, not yet applied", *Apply*, configuration history entry.
+- [ ] Entry from before a ruleset reload: resolved against the ruleset of its time (*historical*).
+- [ ] Entry without rule (e.g. reason `fragment`): explained, no error.
+- [ ] User without the rule page privilege: no links, logging button disabled.
+- [ ] Live view filters and buffered entries unchanged after using the links.
+
+The acceptance test against the original requirements is documented in German in
+[docs/ABNAHME.md](docs/ABNAHME.md).
+
+## Security
+
+- Uses the OPNsense session and ACLs: the API has its own privilege
+  (*Diagnostics: Firewall Live View: Rule Navigator*); links are only offered for pages the user may
+  open; changing logging additionally requires the privilege of the rule's page and is refused for
+  read-only users.
+- POST requests use the GUI's CSRF protection; all parameters passed to the backend are validated
+  against strict patterns (rule numbers, UUIDs, IP addresses, interface names).
+- The logging change is made through the rule's model like an edit in its dialog. The log entry is
+  resolved again on the server and the change is refused unless that yields the same,
+  unambiguous rule.
+- Active pf rules are never modified; nothing leaves the firewall.
+
+## Limitations
+
+- The NAT pages of 26.7 cannot open a rule's edit dialog from a URL; *Open Rule* filters the list
+  to the rule instead.
+- NAT resolution depends on the active and the generated ruleset being consistent; when they are
+  not (e.g. after a failed reload), the result is flagged and read-only.
+- Plugin-generated NAT rules are attributed with help of a private property of the core rule
+  generator (read via reflection, with a text-only fallback).
+
+## Compatibility mode
+
+On OPNsense versions without the live log extension point, `install/dev-install.sh` also installs
+the files under [compat/](compat/): a one-line include appended to `fw_log.volt` (with
+compatibility check, backup and verification), a pkg trigger and a boot hook that restore it after
+a core update replaced the template. The include is removed on uninstall. These files are not part
+of the upstream plugin.
+
+## Translations
+
+All texts are English `gettext()` literals, so they are collected by
+[opnsense/lang](https://github.com/opnsense/lang) like any other plugin text. Until a text is
+translated there, the optional catalog of this repository is used (currently German,
+[lang/de_DE.po](lang/de_DE.po), compiled with `python lang/compile.py`).
+
+## Repository layout
+
+```
+Makefile, pkg-descr, +POST_INSTALL.post, +PRE_DEINSTALL.pre   plugin package (opnsense/plugins)
+src/opnsense/mvc/app/controllers/OPNsense/LiveRuleNav/        API: /api/liverulenav/resolve/*
+src/opnsense/mvc/app/models/OPNsense/LiveRuleNav/ACL/          privilege
+src/opnsense/www/js/diagnostics/fw_log/liverulenav.js          dialog extension
+src/opnsense/scripts/liverulenav/                              resolver (Python), configuration map (PHP)
+src/opnsense/service/conf/actions.d/                           configd actions
+src/etc/inc/plugins.inc.d/liverulenav.inc                      ruleset snapshot after reloads
+compat/                                                        hook for versions without extension point
+install/dev-install.sh                                         installer for test firewalls
+tests/                                                         unit tests with fixtures
+lang/                                                          translations
+upstream/                                                      core patch and submission helpers
+docs/                                                          acceptance test, development history
+```
+
+## Contributing
+
+This project is being proposed to OPNsense: a small core change (the live log extension point)
+and the plugin `net/liverulenav`. Feedback is welcome in the issues of this repository or in the
+OPNsense forum.
+
+Parts of this project were developed with the help of an AI assistant (Claude Opus 5.5 by
+Anthropic); all changes were reviewed and tested on a real OPNsense installation.
+
+## License
+
+BSD 2-Clause, see [LICENSE](LICENSE). Copyright (C) 2026 Stephan Brauny.
