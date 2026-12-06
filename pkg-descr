@@ -1,0 +1,63 @@
+Live Rule Navigator extends the "Detailed rule info" dialog of
+Firewall: Log Files: Live View with the configuration rule responsible
+for a log entry, including source, destination and one-to-one NAT rules
+which carry no rule id in the firewall log, and offers a direct jump to
+that rule.
+
+Translation rules are resolved read-only: the logged rule number is
+looked up in the active pf ruleset, aligned with the generated ruleset
+and attributed to its configuration item by regenerating the rule text
+with the system's own rule generator. Entries that cannot be resolved
+unambiguously, or that may predate a ruleset reload, are marked as such.
+
+Plugin Changelog
+================
+
+1.0
+
+* German translation (own gettext catalog, falls back to the core catalog)
+* PF rule number shown for every resolved entry
+* Acceptance check against the requirements (docs/ABNAHME.md)
+
+0.9
+
+* Live log hook restored automatically after core updates (pkg trigger,
+  boot time fallback), result logged to syslog
+* Compatibility decided by the live log dialog layout; untested OPNsense
+  series are accepted with a warning (LRN_STRICT=1 refuses them)
+* Selftest: configctl liverulenav selftest
+* "Configuration changed since last apply" only when the change concerns
+  the resolved rule
+* Log entries without rule (e.g. invalid fragments) explained instead of
+  reported as error
+
+0.6
+
+* Automatically generated rules (automatic outbound NAT, anti-lockout,
+  plugin rules, NAT reflection) are marked read-only and link to the
+  configuration that generates them
+* UPnP / PCP port mappings (miniupnpd anchor): internal client, ports,
+  description and lease expiry, links to UPnP status and settings
+* Legacy filter rules are shown read-only instead of "removed"
+
+0.5
+
+* Ruleset snapshots on every firewall reload: log entries written before a
+  reload are resolved against the ruleset active at that time
+* Structural check of every pf rule against its generated rule
+* Diagnostics: configctl liverulenav verify nat
+
+0.3
+
+* Enable / disable logging of an unambiguously resolved rule (with confirmation,
+  server side re-validation, audit trail and config revision)
+* Apply from the dialog, saved and applied state shown separately
+
+0.2
+
+* "Associated Rule" section in the live log detail dialog
+* Open Rule / Open Rule List / Refresh
+
+0.1
+
+* Resolver for nat, rdr and binat log entries

@@ -1,0 +1,3 @@
+# OPNsense sources and shell scripts must keep LF line endings
+* text=auto eol=lf
+*.mo binary

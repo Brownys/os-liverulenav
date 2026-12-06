@@ -1,0 +1,31 @@
+# User Aliases
+table <PS5_IPs> persist
+PS5_IPs = "<PS5_IPs>"
+table <LAN_Servers> persist
+LAN_Servers = "<LAN_Servers>"
+WebPorts = "{ 80 443 }"
+EmptyPorts = "{ 0 <> 65535 }"
+
+set skip on lo0
+
+nat-anchor "natearly/*"
+rdr-anchor "miniupnpd"
+
+# NAT Redirects
+no nat proto carp all
+no rdr proto carp all
+# [prio: 50]
+nat on pppoe0 inet proto udp from $PS5_IPs to any -> (pppoe0:0) static-port  # PS5 Outbound
+#nat on pppoe0 inet proto tcp from 172.16.10.0/24 to any -> (pppoe0:0) port 1024:65535  # disabled rule
+nat on pppoe0 inet proto {tcp udp} from {172.16.20.0/24,fd00::/64} to any -> (pppoe0:0) port 1024:65535  # Guests
+# [prio: 200]
+nat on pppoe0 inet from (igb1:network) to any port 500 -> (pppoe0:0) static-port  # Automatic outbound rule
+nat on pppoe0 inet from (igb1:network) to any -> (pppoe0:0) port 1024:65535  # Automatic outbound rule
+# [prio: 600]
+rdr on pppoe0 inet proto tcp from any to (pppoe0) port $WebPorts -> $LAN_Servers  # Web servers
+nat on igb1 inet proto tcp from (igb1:network) to $LAN_Servers port $WebPorts -> (igb1) port 1024:65535  # Web servers
+nat on pppoe0 inet proto udp from $PS5_IPs to any -> (pppoe0:0) static-port  # PS5 Outbound
+nat-anchor "nattail/*"
+
+anchor "fw/*"
+pass in quick on igb1 inet from any to any label "0b5e6f5c-6c3b-4d8e-9e0a-4a7b7f3d2c11" # Allow LAN

@@ -1,0 +1,12 @@
+description: "Live Rule Navigator: restore the live log hook after an update replaced fw_log.volt"
+path: [ "/usr/local/opnsense/mvc/app/views/OPNsense/Diagnostics" ]
+trigger: {
+	type: lua
+	sandbox: false
+	script: <<EOS
+local patch = "/usr/local/opnsense/scripts/liverulenav/patch_fwlog.sh"
+if pkg.stat(patch) then
+	pkg.exec({"/bin/sh", patch, "ensure"})
+end
+EOS
+}

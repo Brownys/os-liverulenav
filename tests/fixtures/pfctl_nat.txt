@@ -1,0 +1,45 @@
+@0 nat-anchor "natearly/*" all
+  [ Evaluations: 18233     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@1 no nat proto carp all
+  [ Evaluations: 18233     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@2 nat on pppoe0 inet proto udp from <PS5_IPs> to any -> (pppoe0:0) static-port
+  [ Evaluations: 18233     Packets: 912       Bytes: 102331      States: 4     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 4     ]
+@3 nat on pppoe0 inet proto tcp from 172.16.20.0/24 to any -> (pppoe0:0) port 1024:65535
+  [ Evaluations: 18100     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@4 nat on pppoe0 inet proto udp from 172.16.20.0/24 to any -> (pppoe0:0) port 1024:65535
+  [ Evaluations: 18100     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@5 nat on pppoe0 inet from (igb1:network) to any port = isakmp -> (pppoe0:0) static-port
+  [ Evaluations: 18100     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@6 nat on pppoe0 inet from (igb1:network) to any -> (pppoe0:0) port 1024:65535
+  [ Evaluations: 18100     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@7 nat on igb1 inet proto tcp from (igb1:network) to <LAN_Servers> port = http -> (igb1) port 1024:65535
+  [ Evaluations: 18100     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@8 nat on igb1 inet proto tcp from (igb1:network) to <LAN_Servers> port = https -> (igb1) port 1024:65535
+  [ Evaluations: 18100     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@9 nat on pppoe0 inet proto udp from <PS5_IPs> to any -> (pppoe0:0) static-port
+  [ Evaluations: 18100     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@10 nat-anchor "nattail/*" all
+  [ Evaluations: 18100     Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@0 rdr-anchor "miniupnpd" all
+  [ Evaluations: 3022      Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@1 no rdr proto carp all
+  [ Evaluations: 3022      Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@2 rdr on pppoe0 inet proto tcp from any to (pppoe0) port = http -> <LAN_Servers> round-robin
+  [ Evaluations: 3022      Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
+@3 rdr on pppoe0 inet proto tcp from any to (pppoe0) port = https -> <LAN_Servers> round-robin
+  [ Evaluations: 3022      Packets: 0         Bytes: 0           States: 0     ]
+  [ Inserted: uid 0 pid 80123 State Creations: 0     ]
